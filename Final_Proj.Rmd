@@ -1,0 +1,330 @@
+---
+title: 'Final'
+author: "Ezra Moore"
+date: "2026-12-08"
+output: html_document
+---
+
+1. Conduct a series power analyses for a 2 predictor regression model. Calculate power
+across a reasonable range of samples sizes and report on the ability to detect a small
+(|β| = 0.1) and a medium (|β| = 0.3) effect. Additionally, check the false positive rate
+for null effects.
+
+```{r 1}
+set.seed(123)
+
+# Creating a function to simulate power for a two-predictor regression
+simulate_power <- function(n,
+                           beta1 = 0.1,
+                           beta2 = 0.3,
+                           error_variance = 1,
+                           replications = 5000) {
+  
+# Matrix to help with storing p-value from the replications
+  p_values <- matrix(NA, nrow = replications, ncol = 2)
+  colnames(p_values) <- c("beta1", "beta2")
+
+  # Replications 
+  for (i in 1:replications) {
+
+    # Predictors
+    x1 <- rnorm(n)
+    x2 <- rnorm(n)
+
+    # Distributed random error
+    error <- rnorm(n, 0, sqrt(error_variance))
+
+    # Generate the outcome using the regression coefficients
+    y <- beta1*x1 + beta2*x2 + error
+
+    # Multiple linear regression model
+    model <- lm(y ~ x1 + x2)
+
+    # Storing p-values for the predictors
+    p_values[i, ] <- summary(model)$coefficients[2:3, 4]
+  }
+
+  return(colMeans(p_values < .05))
+}
+
+# Establish the sample sizes
+sample_sizes <- c(25, 50, 100, 200, 500, 1000)
+
+# Conduct power analyses for each sample size
+power_results <- t(sapply(sample_sizes, function(n) {
+  simulate_power(n, beta1 = 0.1, beta2 = 0.3)
+}))
+
+# Organize results into a data frame
+power_results <- data.frame(
+  Sample_Size = sample_sizes,
+  Small_Effect = power_results[, 1],
+  Medium_Effect = power_results[, 2]
+)
+
+# Display results
+power_results
+
+# Now looking at simulations for the null condition
+null_results <- t(sapply(sample_sizes, function(n) {
+  simulate_power(n, beta1 = 0, beta2 = 0)
+}))
+
+# Organize false-positive rates into a df
+false_positive_results <- data.frame(
+  Sample_Size = sample_sizes,
+  Beta1_FPR = null_results[, 1],
+  Beta2_FPR = null_results[, 2]
+)
+
+# False-positive rates
+false_positive_results
+
+# Combine power and false-positive results into one table
+final_results <- merge(
+  power_results,
+  false_positive_results,
+  by = "Sample_Size"
+)
+
+# Final table
+final_results
+
+```
+2. Read in the empirical data and perform data management to prepare for model fitting.
+If you are using your own empirical data, this will be up to you to figure out. If you
+use the provided data, you will need to standardize the stress predictor (stress), and
+ensure that the treatment (tx) and time of day predictors are treated as factors.
+
+```{r 2}
+
+# Data frame
+df = read.csv("regression_final_project.csv")
+
+# Standardization of stress variable
+df$stress_z <- as.numeric(scale(df$stress))
+mean(df$stress_z, na.rm = TRUE)
+sd(df$stress_z, na.rm = TRUE)
+
+# Convert treatment to a factor
+df$tx <- as.factor(df$tx)
+
+# Convert time of day to a factor
+df$time_of_day <- as.factor(df$time_of_day)
+
+# Set reference categories for regression
+df$tx <- relevel(df$tx, ref = "control")
+df$time_of_day <- relevel(df$time_of_day, ref = "morning")
+
+# Verify factor levels
+levels(df$tx)
+levels(df$time_of_day)
+
+# Count missing values for each variable
+colSums(is.na(df))
+
+# Calculate the percentage of missing values
+colMeans(is.na(df)) * 100
+str(df)
+
+```
+
+3. Calculate descriptive statistics and generate visualizations for all variables. Then, visu-
+alize the missing data patterns you see in the data.
+
+```{r 3}
+library(ggplot2)
+library(tidyr)
+
+# Distribution of standardized stress
+Stress_Plot = ggplot(df, aes(x = stress_z)) +
+  geom_histogram(bins = 15, fill = "red", color = "black",
+                 na.rm = TRUE) +
+  labs(title = "Distribution of Standardized Stress",
+       x = "Standardized Stress",
+       y = "Frequency") +
+  theme_minimal()
+Stress_Plot
+
+# Continuous variables into long format
+df_long <- pivot_longer(
+  df,
+  cols = c(stress, stress_z, performance, ses, gpa),
+  names_to = "Variable",
+  values_to = "Value"
+)
+
+# Generate separate histograms for each variable
+Contin_Var_Plot = ggplot(df_long, aes(x = Value)) +
+  geom_histogram(bins = 15, fill = "blue", color = "black",
+                 na.rm = TRUE) +
+  facet_wrap(~ Variable, scales = "free") +
+  labs(title = "Distributions of Continuous Variables",
+       x = "Score",
+       y = "Frequency") +
+  theme_minimal()
+Contin_Var_Plot
+
+# Treatment distribution
+Treatment_plot = ggplot(df, aes(x = tx)) +
+  geom_bar(fill = "purple") +
+  labs(title = "Distribution of Treatment Groups",
+       x = "Treatment",
+       y = "Frequency") +
+  theme_minimal()
+Treatment_plot
+
+# Time-of-day distribution
+ToD_plot = ggplot(df, aes(x = time_of_day)) +
+  geom_bar(fill = "orange") +
+  labs(title = "Distribution of Time of Day",
+       x = "Time of Day",
+       y = "Frequency") +
+  theme_minimal()
+ToD_plot
+
+# Missing-data percentages
+missing_df <- data.frame(
+  Variable = names(df),
+  Missing_Percent = colMeans(is.na(df)) * 100
+)
+
+# Visualize percentage of missing data for each variable
+Missing_D_Plot = ggplot(missing_df, aes(x = Variable, y = Missing_Percent)) +
+  geom_col(fill = "pink") +
+  labs(title = "Percentage of Missing Data by Variable",
+       x = "Variable",
+       y = "Missing Data (%)") +
+  theme_minimal() +
+  coord_flip()
+Missing_D_Plot
+```
+4. Build a multiple imputation model for the missing values in the stress predictor and the
+performance outcome using the rest of the data set variables as the auxiliary model. Run
+at least 50 imputations. To adjust for the complexity difference in result pooling between
+R and Python, select one imputed data set at random (use a seed for reproducibility)
+to continue with for the remaining steps.
+
+```{r 4}
+set.seed(456)
+library(mice)
+
+# Multiple imputation model variables
+df_mi <- df[, c("stress", "performance", "tx",
+                "time_of_day", "ses", "gpa")]
+colSums(is.na(df_mi))
+
+# Generate 50 imputed datasets
+imputed_data <- mice(
+  df_mi,
+  m = 50,
+  maxit = 20,
+  method = "pmm",
+  seed = 456
+)
+
+# Imputation results
+summary(imputed_data)
+plot(imputed_data)
+
+# Randomly select one of the 50 imputed datasets
+selected_imputation <- sample(1:50, size = 1)
+
+# Display the selected imputation number
+selected_imputation
+
+# Extract the selected completed dataset
+df_complete <- complete(imputed_data,
+                        action = selected_imputation)
+
+# Restore participant IDs
+df_complete$id <- df$id
+
+# Standardize stress after imputation
+df_complete$stress_z <- as.numeric(scale(df_complete$stress))
+
+colSums(is.na(df_complete))
+mean(df_complete$stress_z)
+sd(df_complete$stress_z)
+nrow(df_complete)
+
+# Examine the completed dataset
+summary(df_complete)
+
+```
+
+5. Fit the two-predictor model to the real data, and report the results. Your report should
+include: 1) the model with naive and boostrap standard errors, 2) a table of the numerical
+results, and 3) a visualization of the regression effects. Additionally, verify the packaged
+software’s coefficients and standard errors against your own estimation functions from
+Assignment 4 — a printed comparison to numerical tolerance is sufficient
+
+```{r 5}
+set.seed(789)
+library(boot)
+
+# Fit multiple linear regression model
+model <- lm(performance ~ stress_z + tx,
+            data = df_complete)
+summary(model)
+confint(model)
+
+library(boot)
+
+# Bootstrap function
+boot_function <- function(data, indices) {
+
+  # Resampling with replacement
+  boot_data <- data[indices, ]
+
+  boot_model <- lm(performance ~ stress_z + tx,
+                   data = boot_data)
+
+  # Regression coefficients
+  return(coef(boot_model))
+}
+
+# Bootstrap
+boot_results <- boot(
+  data = df_complete,
+  statistic = boot_function,
+  R = 5000
+)
+boot_results
+
+#  Bootstrap SE
+boot_se <- apply(boot_results$t, 2, sd)
+boot_se
+
+model_results <- summary(model)$coefficients
+
+# Naive and bootstrap SE
+results_table <- data.frame(
+  Predictor = rownames(model_results),
+  Estimate = model_results[, 1],
+  Naive_SE = model_results[, 2],
+  Bootstrap_SE = boot_se,
+  t_value = model_results[, 3],
+  p_value = model_results[, 4],
+  row.names = NULL
+)
+print(results_table, digits = 4)
+
+# Generate predicted performance from the regression model
+df_complete$predicted <- predict(model)
+
+# Visualize regression effects
+Regress_Plot = ggplot(df_complete, aes(x = stress_z, y = performance,
+                        color = tx)) +
+  geom_point(alpha = 0.6) +
+  geom_line(aes(y = predicted), linewidth = 1) +
+  labs(title = "Effects of Stress and Treatment on Performance",
+       x = "Standardized Stress",
+       y = "Performance",
+       color = "Treatment") +
+  theme_minimal()
+Regress_Plot
+```
+6. Provide a short (1-2 paragraph) discussion of the results.
+
+> A multiple linear regression was conducted to examine the effects of stress and treatment condition on performance. The results of this analysis indicated that treatment condition was a statistically significant predictor of performance, whereas stress was not. Specifically, participants in the treatment condition had predicted performance scores that were 1.217 units higher than those in the control condition after controlling for stress (p < .001). Although stress was negatively associated with performance (B = −0.094), this relationship was not statistically significant (p = .579). This suggest that treatment condition was more strongly associated with performance than stress in the current sample. The bootstrap standard errors were consistently smaller than the naive standard errors, although the differences were relatively small for both predictors. This suggests that the estimated uncertainty of the predictor coefficients was reasonably consistent across the two estimation methods.
