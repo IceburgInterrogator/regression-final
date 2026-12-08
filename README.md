@@ -3,7 +3,7 @@
 This repository contains a reproducible R/Quarto project 
 - **Track:** Multiple linear regression (initial project plan)
 - **Language:** R
-- **Data:** Own thesis dataset, stored at `data/regression_final_project.csv`
+- **Data:** Provided assignment dataset, stored at `data/regression_final_project.csv`
 - **Report:** `Final_Proj.Rmd`
 
 ## Render
