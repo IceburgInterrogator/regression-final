@@ -10,9 +10,6 @@ This repository contains a reproducible R/Quarto project
 
 Install [Quarto](https://quarto.org/) and R. In R, install the one required package:
 
-```r
-install.packages("readxl")
-```
 
 From this directory run:
 
